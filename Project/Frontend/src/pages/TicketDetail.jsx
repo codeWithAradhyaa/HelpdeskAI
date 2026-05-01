@@ -6,7 +6,7 @@ import { StatusBadge, PriorityDot } from "../components/StatusBadge";
 import LoadingSpinner from "../components/LoadingSpinner";
 
 const messageBubble = {
-  customer: "bg-slate-100 text-slate-900 self-start",
+  customer: "app-card-soft text-(--text-main) self-start",
   agent: "bg-blue-600 text-white self-end",
   ai: "bg-violet-100 text-violet-900 border border-violet-200 self-start",
 };
@@ -32,10 +32,10 @@ export default function TicketDetail() {
   const { data: messages = [], isLoading: msgsLoading } = useQuery({
     queryKey: ["messages", id],
     queryFn: async () => {
-      const { data } = await api.get(`/messages/${id}`);
+      const { data } = await api.get(`/messages/ticket/${id}`);
       return data;
     },
-    refetchInterval: 10000, // Har 10 second refresh
+    refetchInterval: 2000,
   });
 
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function TicketDetail() {
       setAiSuggestion("");
     },
     onError: (err) => {
-      alert(err.response?.data?.message || "Reply send nahi ho saka");
+      alert(err.response?.data?.message || "Reply could not be sent.");
     },
   });
 
@@ -72,7 +72,7 @@ export default function TicketDetail() {
     } catch (err) {
       alert(
         err.response?.data?.message ||
-          "AI suggest nahi kar saka. Dobara try karo.",
+          "AI could not generate a suggestion. Please try again.",
       );
     } finally {
       setAiLoading(false);
@@ -85,17 +85,15 @@ export default function TicketDetail() {
     sendMutation.mutate(replyText.trim());
   };
 
-  if (ticketLoading)
-    return <LoadingSpinner text="Ticket load ho raha hai..." />;
+  if (ticketLoading) return <LoadingSpinner text="Loading ticket..." />;
   if (!ticket)
     return (
       <div className="text-center py-16">
-        <p className="text-slate-400">Ticket nahi mila</p>
+        <p className="text-slate-400">Ticket not found</p>
         <button
           onClick={() => navigate("/tickets")}
-          className="text-blue-600 text-sm mt-2 hover:underline"
-        >
-          ← Wapas jao
+          className="text-blue-600 text-sm mt-2 hover:underline">
+          ← Back
         </button>
       </div>
     );
@@ -105,13 +103,12 @@ export default function TicketDetail() {
       {/* Back */}
       <button
         onClick={() => navigate("/tickets")}
-        className="text-slate-400 hover:text-slate-700 text-sm mb-5 flex items-center gap-1 transition"
-      >
-        ← Tickets pe wapas
+        className="text-slate-400 hover:text-slate-700 text-sm mb-5 flex items-center gap-1 transition">
+        ← Back to tickets
       </button>
 
       {/* Ticket Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 mb-4">
+      <div className="app-card rounded-2xl p-6 mb-4">
         <div className="flex items-start gap-4">
           <PriorityDot priority={ticket.priority} />
           <div className="flex-1 min-w-0">
@@ -124,7 +121,7 @@ export default function TicketDetail() {
             </p>
             {ticket.assignedTo && (
               <p className="text-slate-400 text-xs mt-1">
-                Assigned: {ticket.assignedTo.name}
+                Assigned to: {ticket.assignedTo.name}
               </p>
             )}
           </div>
@@ -152,8 +149,7 @@ export default function TicketDetail() {
                   ticket.status === s
                     ? "bg-slate-900 text-white border-slate-900"
                     : "border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50"
-                }`}
-            >
+                }`}>
               {s}
             </button>
           ))}
@@ -161,9 +157,9 @@ export default function TicketDetail() {
       </div>
 
       {/* Messages */}
-      <div className="bg-white rounded-2xl border border-slate-200 mb-4 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
-          <h2 className="text-sm font-semibold text-slate-700">
+      <div className="app-card rounded-2xl mb-4 overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/10 bg-black/10">
+          <h2 className="text-sm font-semibold text-(--text-main)">
             Conversation ({messages.length} messages)
           </h2>
         </div>
@@ -171,26 +167,24 @@ export default function TicketDetail() {
         <div className="p-4 flex flex-col gap-3 max-h-96 overflow-y-auto">
           {msgsLoading ? (
             <div className="text-slate-400 text-sm text-center py-8">
-              Messages load ho rahe hain...
+              Loading messages...
             </div>
           ) : messages.length === 0 ? (
             <div className="text-slate-400 text-sm text-center py-8">
-              Koi message nahi hai abhi
+              No messages yet
             </div>
           ) : (
             messages.map((msg) => (
               <div
                 key={msg._id}
-                className={`flex ${msg.sender === "agent" ? "justify-end" : "justify-start"}`}
-              >
+                className={`flex ${msg.sender === "agent" ? "justify-end" : "justify-start"}`}>
                 <div className="max-w-sm">
                   <p className="text-xs text-slate-400 mb-1 px-1">
                     {msg.senderName}
                     {msg.sender === "ai" && " 🤖 AI"}
                   </p>
                   <div
-                    className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${messageBubble[msg.sender]}`}
-                  >
+                    className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${messageBubble[msg.sender]}`}>
                     {msg.content}
                   </div>
                 </div>
@@ -202,8 +196,15 @@ export default function TicketDetail() {
       </div>
 
       {/* Reply Box */}
-      {ticket.status !== "resolved" && ticket.status !== "closed" ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+      <div className="app-card rounded-2xl p-5">
+        {(ticket.status === "resolved" || ticket.status === "closed") && (
+          <div className="bg-green-50 border border-green-200 rounded-xl p-3 mb-4">
+            <p className="text-green-700 font-semibold text-sm">
+              This ticket is currently {ticket.status}. You can still reply and
+              reopen if needed.
+            </p>
+          </div>
+        )}
           {/* AI Suggestion Preview */}
           {aiSuggestion && (
             <div className="bg-violet-50 border border-violet-200 rounded-xl p-4 mb-4">
@@ -213,8 +214,7 @@ export default function TicketDetail() {
                 </p>
                 <button
                   onClick={() => setAiSuggestion("")}
-                  className="text-violet-400 hover:text-violet-600 text-xs"
-                >
+                  className="text-violet-400 hover:text-violet-600 text-xs">
                   Dismiss
                 </button>
               </div>
@@ -226,14 +226,13 @@ export default function TicketDetail() {
 
           <div className="flex items-center justify-between mb-3">
             <label className="text-sm font-semibold text-slate-700">
-              Reply Likho
+              Write reply
             </label>
             <button
               onClick={handleAISuggest}
               disabled={aiLoading}
               className="flex items-center gap-2 bg-violet-50 hover:bg-violet-100 disabled:opacity-60
-                         text-violet-700 text-xs font-semibold px-4 py-2 rounded-xl border border-violet-200 transition"
-            >
+                         text-violet-700 text-xs font-semibold px-4 py-2 rounded-xl border border-violet-200 transition">
               {aiLoading ? (
                 <>
                   <span className="w-3 h-3 border border-violet-400 border-t-transparent rounded-full animate-spin" />{" "}
@@ -249,7 +248,7 @@ export default function TicketDetail() {
             <textarea
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
-              placeholder="Customer ko reply likho, ya AI suggestion use karo..."
+              placeholder="Write your response or use the AI suggestion..."
               rows={4}
               className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm
                          focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none mb-3"
@@ -259,26 +258,12 @@ export default function TicketDetail() {
                 type="submit"
                 disabled={!replyText.trim() || sendMutation.isPending}
                 className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed
-                           text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition"
-              >
-                {sendMutation.isPending ? "Bhejna..." : "Send Reply →"}
+                           text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition">
+                {sendMutation.isPending ? "Sending..." : "Send Reply →"}
               </button>
             </div>
           </form>
-        </div>
-      ) : (
-        <div className="bg-green-50 border border-green-200 rounded-2xl p-5 text-center">
-          <p className="text-green-700 font-semibold text-sm">
-            ✅ Yeh ticket {ticket.status} hai
-          </p>
-          <button
-            onClick={() => statusMutation.mutate("open")}
-            className="text-green-600 text-xs hover:underline mt-1"
-          >
-            Reopen karo
-          </button>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

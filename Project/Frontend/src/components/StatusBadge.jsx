@@ -48,9 +48,9 @@ export function timeAgo(dateString) {
   const diffHours = Math.floor(diffMins / 60);
   const diffDays = Math.floor(diffHours / 24);
 
-  if (diffMins < 1) return "Abhi";
-  if (diffMins < 60) return `${diffMins}m pehle`;
-  if (diffHours < 24) return `${diffHours}h pehle`;
-  if (diffDays < 7) return `${diffDays}d pehle`;
-  return date.toLocaleDateString("hi-IN", { day: "numeric", month: "short" });
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return date.toLocaleDateString("en-US", { day: "numeric", month: "short" });
 }

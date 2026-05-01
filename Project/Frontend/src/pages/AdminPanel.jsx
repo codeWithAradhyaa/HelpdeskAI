@@ -48,7 +48,7 @@ export default function AdminPanel() {
       setAddError("");
     },
     onError: (e) =>
-      setAddError(e.response?.data?.message || "Agent add nahi hua"),
+      setAddError(e.response?.data?.message || "Agent could not be added."),
   });
 
   const toggleMutation = useMutation({
@@ -64,7 +64,7 @@ export default function AdminPanel() {
       setFaqError("");
     },
     onError: (e) =>
-      setFaqError(e.response?.data?.message || "FAQ add nahi hua"),
+      setFaqError(e.response?.data?.message || "FAQ could not be added."),
   });
 
   const deleteFaqMutation = useMutation({
@@ -105,7 +105,7 @@ export default function AdminPanel() {
           text: "text-purple-700",
         },
         {
-          label: "Aaj Ke Tickets",
+          label: "Last 24h Tickets",
           value: stats.recentTickets,
           bg: "bg-slate-50",
           text: "text-slate-700",
@@ -124,7 +124,7 @@ export default function AdminPanel() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Admin Panel</h1>
         <p className="text-slate-500 text-sm mt-1">
-          Team manage karo, stats dekho, FAQs set karo
+          Manage team access, monitor stats, and maintain FAQs.
         </p>
       </div>
 
@@ -148,7 +148,7 @@ export default function AdminPanel() {
       {/* Stats Tab */}
       {activeTab === "stats" &&
         (statsLoading ? (
-          <LoadingSpinner text="Stats load ho rahe hain..." />
+          <LoadingSpinner text="Loading stats..." />
         ) : (
           <>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
@@ -208,7 +208,7 @@ export default function AdminPanel() {
           {/* Add Agent */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-4">
-              Naya Agent Add Karo
+              Add New Agent
             </h2>
             {addError && (
               <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-2 text-sm mb-4">
@@ -217,8 +217,8 @@ export default function AdminPanel() {
             )}
             <div className="space-y-3">
               {[
-                { key: "name", placeholder: "Agent ka naam", type: "text" },
-                { key: "email", placeholder: "Agent ka email", type: "email" },
+                { key: "name", placeholder: "Agent name", type: "text" },
+                { key: "email", placeholder: "Agent email", type: "email" },
                 {
                   key: "password",
                   placeholder: "Temporary password (min 6)",
@@ -247,7 +247,7 @@ export default function AdminPanel() {
                 className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed
                            text-white font-semibold py-2.5 rounded-xl text-sm transition"
               >
-                {addAgentMutation.isPending ? "Adding..." : "Agent Add Karo"}
+                {addAgentMutation.isPending ? "Adding..." : "Add Agent"}
               </button>
             </div>
           </div>
@@ -263,7 +263,7 @@ export default function AdminPanel() {
               <div className="space-y-3 max-h-80 overflow-y-auto">
                 {users.length === 0 ? (
                   <p className="text-slate-400 text-sm">
-                    Koi team member nahi hai
+                    No team members found
                   </p>
                 ) : (
                   users.map((u) => (
@@ -313,10 +313,10 @@ export default function AdminPanel() {
           <div className="bg-white rounded-2xl border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-2">
               FAQ Add Karo
+              Add FAQ
             </h2>
             <p className="text-slate-500 text-xs mb-4">
-              Yeh FAQs AI use karta hai customer ke sawaalon ko automatically
-              answer karne ke liye.
+              These FAQs are used by AI to answer common customer questions.
             </p>
             {faqError && (
               <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-2 text-sm mb-4">
@@ -326,7 +326,7 @@ export default function AdminPanel() {
             <div className="space-y-3">
               <input
                 type="text"
-                placeholder="Question: Store hours kya hain?"
+                placeholder="Question: What are your store hours?"
                 value={newFaq.question}
                 onChange={(e) =>
                   setNewFaq({ ...newFaq, question: e.target.value })
@@ -334,7 +334,7 @@ export default function AdminPanel() {
                 className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <textarea
-                placeholder="Answer: Hum Mon-Sat 9am-8pm khule hain."
+                placeholder="Answer: We are open Monday-Saturday, 9am-8pm."
                 value={newFaq.answer}
                 onChange={(e) =>
                   setNewFaq({ ...newFaq, answer: e.target.value })
@@ -350,7 +350,7 @@ export default function AdminPanel() {
                 className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed
                            text-white font-semibold py-2.5 rounded-xl text-sm transition"
               >
-                {addFaqMutation.isPending ? "Adding..." : "FAQ Add Karo"}
+                {addFaqMutation.isPending ? "Adding..." : "Add FAQ"}
               </button>
             </div>
           </div>
@@ -366,7 +366,7 @@ export default function AdminPanel() {
               <div className="space-y-3 max-h-80 overflow-y-auto">
                 {faqs.length === 0 ? (
                   <p className="text-slate-400 text-sm">
-                    Koi FAQ nahi — upar add karo
+                    No FAQs yet. Add your first one.
                   </p>
                 ) : (
                   faqs.map((faq, index) => (

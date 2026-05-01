@@ -27,16 +27,14 @@ router.post("/", protect, roleCheck("admin"), async (req, res) => {
     const { name, email, password, role } = req.body;
 
     if (!name || !email || !password) {
-      return res
-        .status(400)
-        .json({ message: "Naam, email, aur password zaroori hain" });
+      return res.status(400).json({ message: "Name, email, and password are required." });
     }
 
     const exists = await User.findOne({ email: email.toLowerCase() });
     if (exists) {
       return res
         .status(400)
-        .json({ message: "Yeh email pehle se use ho rahi hai" });
+        .json({ message: "This email is already in use." });
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
@@ -58,7 +56,7 @@ router.post("/", protect, roleCheck("admin"), async (req, res) => {
     });
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(400).json({ message: "Email pehle se registered hai" });
+      return res.status(400).json({ message: "Email is already registered." });
     }
     res.status(500).json({ message: error.message });
   }
@@ -79,7 +77,7 @@ router.patch("/:id", protect, roleCheck("admin"), async (req, res) => {
       { new: true },
     ).select("-password");
 
-    if (!user) return res.status(404).json({ message: "User nahi mila" });
+    if (!user) return res.status(404).json({ message: "User not found." });
     res.json(user);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -150,7 +148,7 @@ router.post("/faqs", protect, roleCheck("admin"), async (req, res) => {
     if (!question?.trim() || !answer?.trim()) {
       return res
         .status(400)
-        .json({ message: "Question aur answer dono zaroori hain" });
+        .json({ message: "Question and answer are required." });
     }
 
     const company = await Company.findByIdAndUpdate(

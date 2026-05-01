@@ -1,7 +1,12 @@
 import axios from "axios";
 
+const envBaseUrl = import.meta.env.VITE_API_URL?.trim();
+const normalizedBaseUrl = envBaseUrl
+  ? envBaseUrl.replace(/\/+$/, "")
+  : "/api";
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: normalizedBaseUrl,
   timeout: 15000, // 15 second mein response nahi aaya → error
 });
 

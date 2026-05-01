@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -13,19 +12,17 @@ import messageRoutes from "./routes/messages.js";
 import userRoutes from "./routes/users.js";
 import aiRoutes from "./routes/ai.js";
 
-// .env load karo — SABSE PEHLE
+// Load environment variables before app setup.
 dotenv.config();
 
-// Database connect karo
+// Connect database.
 connectDB();
 
 const app = express();
 
-// ── Security Middleware ──────────────────────────────────────────
-// helmet: 14 common web attacks se protection
+// Security middleware.
 app.use(helmet());
 
-// cors: React app ko backend se baat karne deta hai
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",
@@ -33,16 +30,17 @@ app.use(
   }),
 );
 
-// JSON data parse karna (bina iske req.body undefined hoga)
+// JSON parser.
 app.use(express.json({ limit: "10mb" }));
 
-// Rate limiter: 15 minutes mein max 100 requests per IP
+// Rate limiter.
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { message: "Bahut zyada requests. 15 minute baad try karo." },
+  skip: (req) => Boolean(req.headers.authorization),
+  message: { message: "Too many requests. Please try again shortly." },
 });
 app.use("/api/", limiter);
 
@@ -53,7 +51,6 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/ai", aiRoutes);
 
-// Health check — browser mein http://localhost:5000/health kholo
 app.get("/health", (req, res) => {
   res.json({
     status: "HelpdeskAI running ✅",
@@ -62,15 +59,14 @@ app.get("/health", (req, res) => {
   });
 });
 
-// 404 handler — koi route nahi mila
 app.use((req, res) => {
-  res.status(404).json({ message: "Route nahi mila" });
+  res.status(404).json({ message: "Route not found." });
 });
 
 // Global error handler
 app.use((err, req, res, next) => {
   console.error("Unhandled error:", err);
-  res.status(500).json({ message: "Server error. Admin se contact karo." });
+  res.status(500).json({ message: "Server error. Please contact the admin." });
 });
 
 // ── Server Start ─────────────────────────────────────────────────

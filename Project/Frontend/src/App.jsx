@@ -12,7 +12,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Public Routes */}
+        {/* Public routes */}
         <Route
           path="/login"
           element={<Login />}
@@ -26,7 +26,7 @@ export default function App() {
           element={<CustomerChat />}
         />
 
-        {/* Protected Routes — login zaroori */}
+        {/* Protected routes */}
         <Route
           path="/"
           element={
@@ -62,7 +62,7 @@ export default function App() {
           />
         </Route>
 
-        {/* Koi bhi unknown URL → login */}
+        {/* Redirect unknown routes to login */}
         <Route
           path="*"
           element={

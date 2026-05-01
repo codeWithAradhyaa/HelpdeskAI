@@ -21,16 +21,16 @@ export default class ErrorBoundary extends Component {
           <div className="text-center max-w-md">
             <div className="text-6xl mb-4">⚠️</div>
             <h2 className="text-xl font-bold text-slate-900 mb-2">
-              Kuch galat ho gaya
+              Something went wrong
             </h2>
             <p className="text-slate-500 text-sm mb-6">
-              App mein ek error aa gaya. Page reload karo.
+              The app hit an unexpected error. Please reload the page.
             </p>
             <button
               onClick={() => window.location.reload()}
               className="bg-blue-600 text-white px-6 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 transition"
             >
-              Page Reload Karo
+              Reload Page
             </button>
           </div>
         </div>

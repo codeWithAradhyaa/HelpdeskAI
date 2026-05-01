@@ -6,8 +6,8 @@ import protect from "../middleware/auth.js";
 
 const router = express.Router();
 
-// ── GET /api/messages/:ticketId ───────────────────────────────────
-router.get("/:ticketId", protect, async (req, res) => {
+// Get all messages for agents/admins inside their workspace.
+router.get("/ticket/:ticketId", protect, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.ticketId)) {
       return res.status(400).json({ message: "Invalid ticket ID" });
@@ -24,16 +24,13 @@ router.get("/:ticketId", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/messages ────────────────────────────────────────────
-// Agent message bhejta hai
+// Agent message endpoint.
 router.post("/", protect, async (req, res) => {
   try {
     const { ticketId, content } = req.body;
 
     if (!ticketId || !content?.trim()) {
-      return res
-        .status(400)
-        .json({ message: "ticketId aur content zaroori hain" });
+      return res.status(400).json({ message: "ticketId and content are required." });
     }
 
     // Verify ticket is company's
@@ -43,7 +40,7 @@ router.post("/", protect, async (req, res) => {
     });
 
     if (!ticket) {
-      return res.status(404).json({ message: "Ticket nahi mila" });
+      return res.status(404).json({ message: "Ticket not found." });
     }
 
     const message = await Message.create({
@@ -54,7 +51,7 @@ router.post("/", protect, async (req, res) => {
       content: content.trim(),
     });
 
-    // Agent ne reply kiya → status in-progress
+    // Move new tickets into in-progress after first agent reply.
     if (ticket.status === "open") {
       await Ticket.findByIdAndUpdate(ticketId, { status: "in-progress" });
     }
@@ -65,20 +62,18 @@ router.post("/", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/messages/customer ───────────────────────────────────
-// Customer message — auth nahi chahiye
+// Customer message endpoint (no login).
 router.post("/customer", async (req, res) => {
   try {
-    const { ticketId, companyId, customerName, content } = req.body;
+    const { ticketId, companyId, customerName, content, guestToken } = req.body;
 
-    if (!ticketId || !companyId || !customerName || !content?.trim()) {
-      return res.status(400).json({ message: "Saari fields zaroori hain" });
+    if (!ticketId || !companyId || !customerName || !content?.trim() || !guestToken) {
+      return res.status(400).json({ message: "Missing required fields." });
     }
 
-    // Security: verify ticket exists aur sahi companyId hai
-    const ticket = await Ticket.findOne({ _id: ticketId, companyId });
+    const ticket = await Ticket.findOne({ _id: ticketId, companyId, guestToken });
     if (!ticket) {
-      return res.status(404).json({ message: "Ticket nahi mila" });
+      return res.status(404).json({ message: "Ticket not found." });
     }
 
     const message = await Message.create({
@@ -90,6 +85,61 @@ router.post("/customer", async (req, res) => {
     });
 
     res.status(201).json(message);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// AI message endpoint for public customer flow.
+router.post("/ai", async (req, res) => {
+  try {
+    const { ticketId, companyId, content, guestToken, senderName } = req.body;
+
+    if (!ticketId || !companyId || !content?.trim() || !guestToken) {
+      return res.status(400).json({ message: "Missing required fields." });
+    }
+
+    const ticket = await Ticket.findOne({ _id: ticketId, companyId, guestToken });
+    if (!ticket) {
+      return res.status(404).json({ message: "Ticket not found." });
+    }
+
+    const message = await Message.create({
+      ticketId,
+      companyId,
+      sender: "ai",
+      senderName: senderName?.trim() || "HelpdeskAI",
+      content: content.trim(),
+    });
+
+    res.status(201).json(message);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// Public read endpoint for customer chat restore and near real-time updates.
+router.get("/customer/:ticketId", async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { guestToken, after } = req.query;
+
+    if (!mongoose.Types.ObjectId.isValid(ticketId) || !guestToken) {
+      return res.status(400).json({ message: "Invalid request." });
+    }
+
+    const ticket = await Ticket.findOne({ _id: ticketId, guestToken }).select("_id");
+    if (!ticket) {
+      return res.status(404).json({ message: "Session not found." });
+    }
+
+    const filter = { ticketId };
+    if (after && mongoose.Types.ObjectId.isValid(after)) {
+      filter._id = { $gt: new mongoose.Types.ObjectId(after) };
+    }
+
+    const messages = await Message.find(filter).sort({ createdAt: 1 }).limit(100);
+    res.json(messages);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

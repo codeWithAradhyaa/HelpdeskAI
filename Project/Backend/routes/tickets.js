@@ -1,5 +1,6 @@
 import express from "express";
 import mongoose from "mongoose";
+import crypto from "crypto";
 import Ticket from "../models/Ticket.js";
 import User from "../models/User.js";
 import protect from "../middleware/auth.js";
@@ -8,7 +9,7 @@ import { classifyAndRouteTicket } from "./ai.js";
 
 const router = express.Router();
 
-// ── GET /api/tickets ──────────────────────────────────────────────
+// Get all tickets for the authenticated workspace user.
 router.get("/", protect, async (req, res) => {
   try {
     const filter = { companyId: req.user.companyId };
@@ -17,7 +18,7 @@ router.get("/", protect, async (req, res) => {
     if (req.query.category) filter.category = req.query.category;
     if (req.query.priority) filter.priority = req.query.priority;
 
-    // Agents sirf apne tickets dekhte hain
+    // Agents only see their assigned tickets.
     if (req.user.role === "agent") {
       filter.assignedTo = new mongoose.Types.ObjectId(req.user.userId);
     }
@@ -25,7 +26,7 @@ router.get("/", protect, async (req, res) => {
     const tickets = await Ticket.find(filter)
       .populate("assignedTo", "name email")
       .sort({ createdAt: -1 })
-      .limit(100); // Performance ke liye limit
+      .limit(100);
 
     res.json(tickets);
   } catch (error) {
@@ -34,8 +35,7 @@ router.get("/", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/tickets ─────────────────────────────────────────────
-// Customer chat widget se aata hai — auth nahi chahiye
+// Create a customer ticket from the public chat widget.
 router.post("/", async (req, res) => {
   try {
     const { companyId, customerName, customerEmail, subject, firstMessage } =
@@ -43,7 +43,7 @@ router.post("/", async (req, res) => {
 
     if (!companyId || !customerName || !subject) {
       return res.status(400).json({
-        message: "companyId, customerName, aur subject zaroori hain",
+        message: "companyId, customerName, and subject are required.",
       });
     }
 
@@ -52,9 +52,10 @@ router.post("/", async (req, res) => {
       customerName: customerName.trim(),
       customerEmail: customerEmail?.toLowerCase()?.trim() || "",
       subject: subject.trim(),
+      guestToken: crypto.randomBytes(24).toString("hex"),
     });
 
-    // AI background mein classify kare — customer ko wait na karwao
+    // Run classification asynchronously to keep chat startup fast.
     if (firstMessage) {
       setImmediate(async () => {
         try {
@@ -77,7 +78,32 @@ router.post("/", async (req, res) => {
   }
 });
 
-// ── GET /api/tickets/:id ──────────────────────────────────────────
+// Validate a customer guest session for chat restore on reload.
+router.get("/customer/session/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { guestToken } = req.query;
+
+    if (!mongoose.Types.ObjectId.isValid(id) || !guestToken) {
+      return res.status(400).json({ message: "Invalid session request." });
+    }
+
+    const ticket = await Ticket.findOne({
+      _id: id,
+      guestToken,
+    }).select("companyId customerName customerEmail subject status createdAt");
+
+    if (!ticket) {
+      return res.status(404).json({ message: "Session not found." });
+    }
+
+    res.json(ticket);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// Get a single ticket for authenticated agents/admins.
 router.get("/:id", protect, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -90,7 +116,7 @@ router.get("/:id", protect, async (req, res) => {
     }).populate("assignedTo", "name email");
 
     if (!ticket) {
-      return res.status(404).json({ message: "Ticket nahi mila" });
+      return res.status(404).json({ message: "Ticket not found." });
     }
 
     res.json(ticket);
@@ -99,10 +125,10 @@ router.get("/:id", protect, async (req, res) => {
   }
 });
 
-// ── PATCH /api/tickets/:id ────────────────────────────────────────
+// Update ticket fields from the dashboard.
 router.patch("/:id", protect, async (req, res) => {
   try {
-    // Kuch fields ko frontend se update nahi karne denge
+    // Only allow selected fields from the client.
     const allowedUpdates = ["status", "priority", "assignedTo", "category"];
     const updates = {};
     allowedUpdates.forEach((field) => {
@@ -116,7 +142,7 @@ router.patch("/:id", protect, async (req, res) => {
     ).populate("assignedTo", "name email");
 
     if (!ticket) {
-      return res.status(404).json({ message: "Ticket nahi mila" });
+      return res.status(404).json({ message: "Ticket not found." });
     }
 
     res.json(ticket);
@@ -125,7 +151,7 @@ router.patch("/:id", protect, async (req, res) => {
   }
 });
 
-// ── DELETE /api/tickets/:id ───────────────────────────────────────
+// Delete a ticket (admin only).
 router.delete("/:id", protect, roleCheck("admin"), async (req, res) => {
   try {
     const ticket = await Ticket.findOneAndDelete({
@@ -134,10 +160,10 @@ router.delete("/:id", protect, roleCheck("admin"), async (req, res) => {
     });
 
     if (!ticket) {
-      return res.status(404).json({ message: "Ticket nahi mila" });
+      return res.status(404).json({ message: "Ticket not found." });
     }
 
-    res.json({ message: "Ticket delete ho gaya" });
+    res.json({ message: "Ticket deleted." });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

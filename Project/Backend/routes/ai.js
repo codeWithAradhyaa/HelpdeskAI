@@ -9,17 +9,78 @@ import mongoose from "mongoose";
 
 const router = express.Router();
 
-// Gemini client initialize karo
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const geminiModel = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+const isGeminiConfigured = Boolean(process.env.GEMINI_API_KEY);
+const genAI = isGeminiConfigured
+  ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
+  : null;
+const geminiModel = genAI?.getGenerativeModel({ model: "gemini-1.5-flash" });
 
-// Helper: Gemini ko call karo
+const normalizeWords = (text = "") =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word.length > 2);
+
+const keywordFaqMatch = (faqList = [], customerMessage = "") => {
+  const queryWords = new Set(normalizeWords(customerMessage));
+  if (queryWords.size === 0 || faqList.length === 0) return null;
+
+  let best = null;
+  for (const faq of faqList) {
+    const questionWords = new Set(normalizeWords(faq.question || ""));
+    if (questionWords.size === 0) continue;
+
+    let overlap = 0;
+    for (const word of queryWords) {
+      if (questionWords.has(word)) overlap += 1;
+    }
+
+    const score = overlap / questionWords.size;
+    if (!best || score > best.score) {
+      best = { faq, score };
+    }
+  }
+
+  return best && best.score >= 0.25 ? best.faq : null;
+};
+
+const classifyWithHeuristics = (subject = "", firstMessage = "") => {
+  const text = `${subject} ${firstMessage}`.toLowerCase();
+
+  let category = "General";
+  if (/(refund|invoice|payment|charge|subscription|billing)/.test(text)) {
+    category = "Billing";
+  } else if (/(delivery|shipping|track|courier|package|order)/.test(text)) {
+    category = "Shipping";
+  } else if (/(error|bug|crash|not working|issue|broken|failed)/.test(text)) {
+    category = "Technical";
+  } else if (/(angry|frustrated|complaint|worst|bad service)/.test(text)) {
+    category = "Complaint";
+  }
+
+  let priority = "medium";
+  if (/(legal|urgent|immediately|critical|completely down)/.test(text)) {
+    priority = "urgent";
+  } else if (/(blocked|cannot|failed payment|major|outage)/.test(text)) {
+    priority = "high";
+  } else if (/(question|clarify|curious|how to)/.test(text)) {
+    priority = "low";
+  }
+
+  return { category, priority };
+};
+
+// Helper: call Gemini.
 const callGemini = async (prompt) => {
+  if (!geminiModel) {
+    throw new Error("Gemini API key is not configured.");
+  }
   const result = await geminiModel.generateContent(prompt);
   return result.response.text();
 };
 
-// Helper: JSON safely parse karo (Gemini kabhi kabhi markdown wrap karta hai)
+// Helper: parse JSON safely.
 const parseJSON = (text) => {
   const cleaned = text
     .replace(/```json\n?/g, "")
@@ -28,34 +89,34 @@ const parseJSON = (text) => {
   return JSON.parse(cleaned);
 };
 
-// ── AI FEATURE 1: Ticket Classify ─────────────────────────────────
+// Classify ticket category and priority.
 router.post("/classify", protect, async (req, res) => {
   try {
     const { subject, firstMessage } = req.body;
 
-    const prompt = `Tum ek customer support ticket classifier ho.
-Neeche diya ticket classify karo aur SIRF valid JSON mein respond karo. Koi extra text nahi.
+    const prompt = `You are a customer support ticket classifier.
+Return valid JSON only and no additional text.
 
 Subject: "${subject}"
 Message: "${firstMessage}"
 
-JSON format exactly yeh ho:
+Use this JSON format:
 {"category": "Billing", "priority": "medium"}
 
 Category options: Billing, Shipping, Technical, Complaint, General
-Category guide:
+Category guidance:
 - Billing: payment, invoice, refund, subscription, charge
 - Shipping: delivery, tracking, order, package
-- Technical: bug, error, kaam nahi kar raha, app crash
-- Complaint: gusse wala customer, buri experience
-- General: baki sab
+- Technical: bug, error, not working, app crash
+- Complaint: angry or dissatisfied customer feedback
+- General: everything else
 
 Priority options: low, medium, high, urgent
-Priority guide:
-- urgent: bahut gusse wala, legal threat, system completely down
-- high: significant problem, customer block ho gaya
-- medium: normal problem
-- low: chhota sawal, curiosity`;
+Priority guidance:
+- urgent: legal threat, severe escalation, system completely down
+- high: significant blocker
+- medium: normal issue
+- low: simple question`;
 
     const result = await callGemini(prompt);
     const parsed = parseJSON(result);
@@ -79,12 +140,11 @@ Priority guide:
     });
   } catch (error) {
     console.error("Classify error:", error.message);
-    // AI fail ho jaye toh safe defaults do — ticket creation break mat karo
-    res.json({ category: "General", priority: "medium" });
+    res.json(classifyWithHeuristics(req.body.subject, req.body.firstMessage));
   }
 });
 
-// ── AI FEATURE 2: Suggest Reply ───────────────────────────────────
+// Suggest a professional response to the customer.
 router.post("/suggest-reply", protect, async (req, res) => {
   try {
     const { ticketId } = req.body;
@@ -95,12 +155,13 @@ router.post("/suggest-reply", protect, async (req, res) => {
     });
 
     if (!ticket) {
-      return res.status(404).json({ message: "Ticket nahi mila" });
+      return res.status(404).json({ message: "Ticket not found." });
     }
 
-    const messages = await Message.find({ ticketId })
-      .sort({ createdAt: 1 })
-      .limit(15);
+    const [messages, company] = await Promise.all([
+      Message.find({ ticketId }).sort({ createdAt: 1 }).limit(20),
+      Company.findById(req.user.companyId).select("settings.faqList"),
+    ]);
 
     const conversationText = messages
       .map((m) => {
@@ -109,16 +170,20 @@ router.post("/suggest-reply", protect, async (req, res) => {
       })
       .join("\n");
 
-    const prompt = `Tum ek professional, empathetic customer support agent ho.
+    const faqText = (company?.settings?.faqList || [])
+      .slice(0, 30)
+      .map((f, i) => `${i + 1}. Q: ${f.question}\n   A: ${f.answer}`)
+      .join("\n\n");
 
-Writing style:
-- Friendly lekin professional tone
-- Clear aur concise (2-4 sentences max)
-- Pehle customer ki problem acknowledge karo
-- Concrete next step ya solution do
-- Kabhi "Certainly!", "Of course!", "Absolutely!" mat bolo
-- Specific details (order numbers, dates) kabhi mat banao
-- Agar specific info nahi hai toh bolo "main check karta/karti hun"
+    const prompt = `You are a professional and empathetic support agent.
+
+Writing style rules:
+- Friendly and professional
+- Clear and concise (2-4 sentences)
+- Acknowledge the customer's issue first
+- Provide a concrete next step or solution
+- Do not invent specific order numbers, dates, or facts
+- Prefer FAQ-backed responses when relevant
 
 Ticket Info: Category: ${ticket.category} | Priority: ${ticket.priority}
 
@@ -127,21 +192,39 @@ Conversation History:
 ${conversationText}
 ---
 
-Customer ke LAST message ka reply likho. SIRF reply text likho — koi preamble nahi, koi quotes nahi.`;
+Relevant FAQ Knowledge:
+---
+${faqText || "No FAQ entries configured."}
+---
 
-    const reply = await callGemini(prompt);
-    res.json({ reply: reply.trim() });
+Reply to the customer's latest message only.
+Return plain response text with no preamble and no quotes.`;
+
+    if (isGeminiConfigured) {
+      const reply = await callGemini(prompt);
+      return res.json({ reply: reply.trim() });
+    }
+
+    const lastCustomerMessage = [...messages]
+      .reverse()
+      .find((m) => m.sender === "customer");
+    const fallbackFaq = keywordFaqMatch(
+      company?.settings?.faqList || [],
+      lastCustomerMessage?.content || "",
+    );
+    const fallbackReply = fallbackFaq
+      ? `Thanks for your message. Based on our policy: ${fallbackFaq.answer}`
+      : "Thanks for your message. I understand your concern and I am checking this right now. I will share the next update shortly.";
+    res.json({ reply: fallbackReply });
   } catch (error) {
     console.error("Suggest reply error:", error.message);
-    res
-      .status(500)
-      .json({ message: "AI reply generate nahi ho saka. Dobara try karo." });
+    const fallbackReply =
+      "Thank you for reaching out. I understand your concern and I am checking this now. I will share the next update shortly.";
+    res.json({ reply: fallbackReply });
   }
 });
 
-// ── AI FEATURE 3: FAQ Auto-Answer ────────────────────────────────
-// Customer ka first message → FAQ se check karo
-// Auth nahi chahiye (customer directly call karta hai)
+// Answer from FAQ when possible, otherwise route to human support.
 router.post("/faq-check", async (req, res) => {
   try {
     const { companyId, customerMessage } = req.body;
@@ -167,38 +250,61 @@ router.post("/faq-check", async (req, res) => {
       )
       .join("\n\n");
 
-    const prompt = `Tum ek customer support assistant ho. Neeche FAQs hain.
+    const matchedFaq = keywordFaqMatch(company.settings.faqList, customerMessage);
+
+    if (!isGeminiConfigured) {
+      if (matchedFaq) {
+        return res.json({ answered: true, reply: matchedFaq.answer });
+      }
+      return res.json({ answered: false });
+    }
+
+    const prompt = `You are a support assistant. Use only the FAQ content below.
 
 IMPORTANT RULES:
-1. SIRF FAQ mein se answer do
-2. Agar customer ka sawal FAQs mein clearly answer nahi hai → exactly yeh likho: NEEDS_HUMAN
-3. Koi bhi information mat banao jo FAQs mein nahi hai
-4. Agar answer karo toh friendly aur helpful raho
+1. Answer only from FAQ content.
+2. If the answer is not clearly present, return exactly: NEEDS_HUMAN
+3. Do not invent any information.
+4. Keep response helpful and professional.
 
 Company FAQs:
 ${faqText}
 
 Customer Message: "${customerMessage}"
 
-Kya yeh FAQs se answer ho sakta hai? Agar haan toh answer likho. Agar nahi toh exactly likho: NEEDS_HUMAN`;
+If this can be answered from FAQ, provide the answer. Otherwise return exactly: NEEDS_HUMAN`;
 
     const result = await callGemini(prompt);
     const trimmed = result.trim();
 
     if (trimmed.toUpperCase().includes("NEEDS_HUMAN")) {
+      if (matchedFaq) {
+        return res.json({ answered: true, reply: matchedFaq.answer });
+      }
       res.json({ answered: false });
     } else {
       res.json({ answered: true, reply: trimmed });
     }
   } catch (error) {
     console.error("FAQ check error:", error.message);
-    // Error pe hamesha human agent ko route karo
+    try {
+      const { companyId, customerMessage } = req.body;
+      const company = await Company.findById(companyId).select("settings.faqList");
+      const matchedFaq = keywordFaqMatch(
+        company?.settings?.faqList || [],
+        customerMessage || "",
+      );
+      if (matchedFaq) {
+        return res.json({ answered: true, reply: matchedFaq.answer });
+      }
+    } catch {
+      // Ignore secondary fallback errors.
+    }
     res.json({ answered: false });
   }
 });
 
-// ── INTERNAL: Auto-Classify + Route ───────────────────────────────
-// Ticket creation ke baad background mein chalta hai
+// Internal async classifier + assignee router.
 export const classifyAndRouteTicket = async (
   ticketId,
   subject,
@@ -206,23 +312,25 @@ export const classifyAndRouteTicket = async (
   companyId,
 ) => {
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    let category = "General";
+    let priority = "medium";
 
-    const prompt = `Customer support ticket classify karo. SIRF JSON respond karo, koi text nahi:
-
+    if (geminiModel) {
+      const prompt = `Classify this support ticket. Return JSON only:
+{"category":"Billing|Shipping|Technical|Complaint|General","priority":"low|medium|high|urgent"}
 Subject: "${subject}"
-Message: "${firstMessage}"
+Message: "${firstMessage}"`;
+      const result = await geminiModel.generateContent(prompt);
+      const parsed = parseJSON(result.response.text());
+      category = parsed.category || category;
+      priority = parsed.priority || priority;
+    } else {
+      const inferred = classifyWithHeuristics(subject, firstMessage);
+      category = inferred.category;
+      priority = inferred.priority;
+    }
 
-JSON: {"category": "Billing|Shipping|Technical|Complaint|General", "priority": "low|medium|high|urgent"}`;
-
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
-    const parsed = parseJSON(text);
-
-    const category = parsed.category || "General";
-    const priority = parsed.priority || "medium";
-
-    // Best agent dhundho
+    // Find best assignee.
     let assignedTo = null;
     const companyObjId = new mongoose.Types.ObjectId(companyId);
 
@@ -232,7 +340,7 @@ JSON: {"category": "Billing|Shipping|Technical|Complaint|General", "priority": "
       category === "Billing" ||
       category === "Complaint"
     ) {
-      // High priority → admin ko assign
+      // High-risk cases are assigned to admin first.
       const admin = await User.findOne({
         companyId: companyObjId,
         role: "admin",
@@ -240,7 +348,7 @@ JSON: {"category": "Billing|Shipping|Technical|Complaint|General", "priority": "
       });
       assignedTo = admin?._id || null;
     } else {
-      // Normal → least busy agent ko assign
+      // Otherwise assign to least busy agent.
       const agents = await User.find({
         companyId: companyObjId,
         role: "agent",
@@ -261,7 +369,7 @@ JSON: {"category": "Billing|Shipping|Technical|Complaint|General", "priority": "
         loads.sort((a, b) => a.count - b.count);
         assignedTo = loads[0].id;
       } else {
-        // Koi agent nahi → admin ko
+        // Fallback to admin when no agent is active.
         const admin = await User.findOne({
           companyId: companyObjId,
           role: "admin",
@@ -276,12 +384,8 @@ JSON: {"category": "Billing|Shipping|Technical|Complaint|General", "priority": "
       priority,
       assignedTo,
     });
-    console.log(
-      `✅ Ticket ${ticketId} classified: ${category}/${priority}, assigned: ${assignedTo}`,
-    );
   } catch (error) {
     console.error("❌ classifyAndRouteTicket error:", error.message);
-    // Silent fail — ticket already bana hai
   }
 };
 

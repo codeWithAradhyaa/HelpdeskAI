@@ -45,11 +45,17 @@ const ticketSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
+    guestToken: {
+      type: String,
+      required: true,
+      index: true,
+    },
   },
   { timestamps: true },
 );
 
-// Compound index — company ke tickets fast dhundhne ke liye
+// Keep common ticket list queries fast.
 ticketSchema.index({ companyId: 1, status: 1, createdAt: -1 });
+ticketSchema.index({ companyId: 1, guestToken: 1 });
 
 export default mongoose.model("Ticket", ticketSchema);

@@ -7,8 +7,12 @@ import protect from "../middleware/auth.js";
 
 const router = express.Router();
 
-// JWT token banao — user ki info store karta hai
+// Create JWT token with user metadata.
 const createToken = (user) => {
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is missing in backend environment.");
+  }
+
   return jwt.sign(
     {
       userId: user._id,
@@ -22,39 +26,35 @@ const createToken = (user) => {
 };
 
 // ── POST /api/auth/signup ─────────────────────────────────────────
-// Company + pehla admin user ek saath banata hai
+// Create company and first admin in one request.
 router.post("/signup", async (req, res) => {
   try {
     const { companyName, name, email, password } = req.body;
 
     if (!companyName || !name || !email || !password) {
-      return res.status(400).json({ message: "Saare fields zaroori hain" });
+      return res.status(400).json({ message: "All fields are required." });
     }
 
     if (password.length < 6) {
       return res
         .status(400)
-        .json({ message: "Password kam se kam 6 characters ka hona chahiye" });
+        .json({ message: "Password must be at least 6 characters." });
     }
 
-    // Email already registered hai?
     const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
       return res
         .status(400)
-        .json({ message: "Yeh email pehle se registered hai" });
+        .json({ message: "This email is already registered." });
     }
 
-    // Company banao
     const company = await Company.create({
       name: companyName.trim(),
       email: email.toLowerCase(),
     });
 
-    // Password hash karo (kabhi plain text mat store karo)
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Admin user banao
     const user = await User.create({
       companyId: company._id,
       name: name.trim(),
@@ -84,9 +84,9 @@ router.post("/signup", async (req, res) => {
     if (error.code === 11000) {
       return res
         .status(400)
-        .json({ message: "Yeh email pehle se use ho rahi hai" });
+        .json({ message: "This email is already in use." });
     }
-    res.status(500).json({ message: "Server error. Dobara try karo." });
+    res.status(500).json({ message: "Server error. Please try again." });
   }
 });
 
@@ -98,19 +98,18 @@ router.post("/login", async (req, res) => {
     if (!email || !password) {
       return res
         .status(400)
-        .json({ message: "Email aur password dono zaroori hain" });
+        .json({ message: "Email and password are required." });
     }
 
     const user = await User.findOne({ email: email.toLowerCase() });
 
-    // Vague error — attacker ko mat batao ki email exist karta hai ya nahi
     if (!user || !user.isActive) {
-      return res.status(400).json({ message: "Email ya password galat hai" });
+      return res.status(400).json({ message: "Invalid email or password." });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      return res.status(400).json({ message: "Email ya password galat hai" });
+      return res.status(400).json({ message: "Invalid email or password." });
     }
 
     const token = createToken(user);
@@ -127,16 +126,16 @@ router.post("/login", async (req, res) => {
     });
   } catch (error) {
     console.error("Login error:", error);
-    res.status(500).json({ message: "Server error. Dobara try karo." });
+    res.status(500).json({ message: "Server error. Please try again." });
   }
 });
 
 // ── GET /api/auth/me ──────────────────────────────────────────────
-// Page refresh pe user info wapas laana
+// Restore user info on page refresh.
 router.get("/me", protect, async (req, res) => {
   try {
     const user = await User.findById(req.user.userId).select("-password");
-    if (!user) return res.status(404).json({ message: "User nahi mila" });
+    if (!user) return res.status(404).json({ message: "User not found." });
     res.json(user);
   } catch (error) {
     res.status(500).json({ message: "Server error" });

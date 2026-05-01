@@ -24,7 +24,7 @@ export default function Tickets() {
       const { data } = await api.get(`/tickets?${params.toString()}`);
       return data;
     },
-    refetchInterval: 30000,
+    refetchInterval: 5000,
   });
 
   const filtered = tickets.filter(
@@ -34,7 +34,7 @@ export default function Tickets() {
       t.customerName.toLowerCase().includes(searchText.toLowerCase()),
   );
 
-  if (isLoading) return <LoadingSpinner text="Tickets load ho rahe hain..." />;
+  if (isLoading) return <LoadingSpinner text="Loading tickets..." />;
 
   return (
     <div>
@@ -48,9 +48,8 @@ export default function Tickets() {
         </div>
         <button
           onClick={() => refetch()}
-          className="text-slate-400 hover:text-slate-700 text-sm flex items-center gap-1 transition"
-        >
-          ↺ Refresh
+          className="text-slate-400 hover:text-slate-700 text-sm flex items-center gap-1 transition">
+          ↺ Refresh now
         </button>
       </div>
 
@@ -95,13 +94,11 @@ export default function Tickets() {
             value={value}
             onChange={(e) => onChange(e.target.value)}
             className="px-4 py-2 border border-slate-200 rounded-xl text-sm bg-white
-                       focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
-          >
+                       focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700">
             {options.map(([val, label]) => (
               <option
                 key={val}
-                value={val}
-              >
+                value={val}>
                 {label}
               </option>
             ))}
@@ -111,17 +108,17 @@ export default function Tickets() {
 
       {isError && (
         <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-4">
-          ⚠️ Tickets load nahi ho sake. Network check karo aur refresh karo.
+          Tickets could not be loaded. Check your connection and refresh.
         </div>
       )}
 
       {/* Ticket List */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center">
+        <div className="app-card rounded-2xl p-16 text-center">
           <div className="text-5xl mb-4">📭</div>
-          <p className="text-slate-700 font-semibold">Abhi koi ticket nahi</p>
-          <p className="text-slate-400 text-sm mt-1">
-            Jab customer message bhejega toh tickets yahan aayenge
+          <p className="text-(--text-main) font-semibold">No tickets yet</p>
+          <p className="text-(--text-muted) text-sm mt-1">
+            Incoming customer conversations will appear here.
           </p>
         </div>
       ) : (
@@ -130,9 +127,8 @@ export default function Tickets() {
             <Link
               key={ticket._id}
               to={`/tickets/${ticket._id}`}
-              className="flex items-center gap-4 bg-white border border-slate-200 rounded-2xl p-4
-                         hover:border-blue-300 hover:shadow-sm transition-all duration-150 group"
-            >
+              className="flex items-center gap-4 app-card rounded-2xl p-4
+                         hover:border-blue-300 hover:shadow-sm transition-all duration-150 group">
               {/* Priority Dot */}
               <PriorityDot priority={ticket.priority} />
 
