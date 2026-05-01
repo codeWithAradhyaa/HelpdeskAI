@@ -7,7 +7,7 @@ const navItems = [
   { path: "/admin", label: "Admin Panel", icon: "⚙️", adminOnly: true },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ isOpen = false, onClose = () => {} }) {
   const { pathname } = useLocation();
   const { user, logout } = useAuthStore();
   const { isMidnight, toggleTheme } = useTheme();
@@ -19,7 +19,20 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-64 min-h-screen app-card flex flex-col fixed left-0 top-0 z-30">
+    <>
+      {isOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={onClose}
+          className="md:hidden fixed inset-0 z-20 bg-black/40"
+        />
+      )}
+      <aside
+        className={`w-64 min-h-screen app-card flex flex-col fixed left-0 top-0 z-30 transform transition-transform duration-200
+          ${isOpen ? "translate-x-0" : "-translate-x-full"}
+          md:translate-x-0`}
+      >
       {/* Brand */}
       <div className="p-5 border-b border-[var(--border-color)]">
         <div className="flex items-center gap-3">
@@ -47,6 +60,7 @@ export default function Sidebar() {
             <Link
               key={item.path}
               to={item.path}
+              onClick={onClose}
               className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150
                 ${
                   isActive
@@ -89,6 +103,7 @@ export default function Sidebar() {
           <span>→</span> Sign out
         </button>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

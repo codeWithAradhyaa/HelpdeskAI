@@ -108,8 +108,8 @@ export default function TicketDetail() {
       </button>
 
       {/* Ticket Header */}
-      <div className="app-card rounded-2xl p-6 mb-4">
-        <div className="flex items-start gap-4">
+      <div className="app-card rounded-2xl p-4 sm:p-6 mb-4">
+        <div className="flex items-start gap-3 sm:gap-4">
           <PriorityDot priority={ticket.priority} />
           <div className="flex-1 min-w-0">
             <h1 className="text-lg font-bold text-slate-900 leading-tight">
@@ -125,7 +125,7 @@ export default function TicketDetail() {
               </p>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 justify-end">
             <StatusBadge
               value={ticket.category}
               type="category"
@@ -138,7 +138,7 @@ export default function TicketDetail() {
         </div>
 
         {/* Status Buttons */}
-        <div className="flex gap-2 mt-5 pt-5 border-t border-slate-100">
+        <div className="flex flex-wrap gap-2 mt-5 pt-5 border-t border-slate-100">
           {["open", "in-progress", "resolved", "closed"].map((s) => (
             <button
               key={s}
@@ -164,7 +164,7 @@ export default function TicketDetail() {
           </h2>
         </div>
 
-        <div className="p-4 flex flex-col gap-3 max-h-96 overflow-y-auto">
+        <div className="p-3 sm:p-4 flex flex-col gap-3 max-h-96 overflow-y-auto">
           {msgsLoading ? (
             <div className="text-slate-400 text-sm text-center py-8">
               Loading messages...
@@ -178,7 +178,7 @@ export default function TicketDetail() {
               <div
                 key={msg._id}
                 className={`flex ${msg.sender === "agent" ? "justify-end" : "justify-start"}`}>
-                <div className="max-w-sm">
+                <div className="max-w-[85%] sm:max-w-sm">
                   <p className="text-xs text-slate-400 mb-1 px-1">
                     {msg.senderName}
                     {msg.sender === "ai" && " 🤖 AI"}
@@ -196,7 +196,7 @@ export default function TicketDetail() {
       </div>
 
       {/* Reply Box */}
-      <div className="app-card rounded-2xl p-5">
+      <div className="app-card rounded-2xl p-4 sm:p-5">
         {(ticket.status === "resolved" || ticket.status === "closed") && (
           <div className="bg-green-50 border border-green-200 rounded-xl p-3 mb-4">
             <p className="text-green-700 font-semibold text-sm">
@@ -224,7 +224,7 @@ export default function TicketDetail() {
             </div>
           )}
 
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
             <label className="text-sm font-semibold text-slate-700">
               Write reply
             </label>
@@ -257,7 +257,7 @@ export default function TicketDetail() {
               <button
                 type="submit"
                 disabled={!replyText.trim() || sendMutation.isPending}
-                className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed
+                className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed
                            text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition">
                 {sendMutation.isPending ? "Sending..." : "Send Reply →"}
               </button>

@@ -39,7 +39,7 @@ export default function Tickets() {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Support Tickets</h1>
           <p className="text-slate-500 text-sm mt-0.5">
@@ -61,7 +61,7 @@ export default function Tickets() {
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           className="px-4 py-2 border border-slate-200 rounded-xl text-sm bg-white
-                     focus:outline-none focus:ring-2 focus:ring-blue-500 w-48"
+                     focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-56"
         />
 
         {[
@@ -127,7 +127,7 @@ export default function Tickets() {
             <Link
               key={ticket._id}
               to={`/tickets/${ticket._id}`}
-              className="flex items-center gap-4 app-card rounded-2xl p-4
+              className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 app-card rounded-2xl p-4
                          hover:border-blue-300 hover:shadow-sm transition-all duration-150 group">
               {/* Priority Dot */}
               <PriorityDot priority={ticket.priority} />
@@ -146,7 +146,7 @@ export default function Tickets() {
               </div>
 
               {/* Badges */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end">
                 <StatusBadge
                   value={ticket.category}
                   type="category"
@@ -155,7 +155,7 @@ export default function Tickets() {
                   value={ticket.status}
                   type="status"
                 />
-                <span className="text-slate-400 text-xs w-16 text-right">
+                <span className="text-slate-400 text-xs sm:w-16 sm:text-right">
                   {timeAgo(ticket.createdAt)}
                 </span>
               </div>

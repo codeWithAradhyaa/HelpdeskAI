@@ -33,6 +33,25 @@ app.use(
 // JSON parser.
 app.use(express.json({ limit: "10mb" }));
 
+// Public shortcut links: backend-url/chat/:companyId -> frontend customer chat.
+app.get("/places/:companyId", (req, res) => {
+  const frontendBase = (process.env.CLIENT_URL || "http://localhost:5173").replace(
+    /\/+$/,
+    "",
+  );
+  const safeCompanyId = encodeURIComponent(req.params.companyId);
+  res.redirect(`${frontendBase}/chat/${safeCompanyId}`);
+});
+
+app.get("/chat/:companyId", (req, res) => {
+  const frontendBase = (process.env.CLIENT_URL || "http://localhost:5173").replace(
+    /\/+$/,
+    "",
+  );
+  const safeCompanyId = encodeURIComponent(req.params.companyId);
+  res.redirect(`${frontendBase}/chat/${safeCompanyId}`);
+});
+
 // Rate limiter.
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,

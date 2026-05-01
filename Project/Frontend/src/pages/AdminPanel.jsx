@@ -2,10 +2,34 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../api/axios";
 import LoadingSpinner from "../components/LoadingSpinner";
+import useAuthStore from "../store/authStore";
+
+const extractCompanyId = (value) => {
+  if (!value) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "object") return value._id || value.id || "";
+  return "";
+};
+
+const getCompanyIdFromToken = (token) => {
+  if (!token) return "";
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return "";
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = atob(normalized);
+    const parsed = JSON.parse(decoded);
+    return extractCompanyId(parsed?.companyId);
+  } catch {
+    return "";
+  }
+};
 
 export default function AdminPanel() {
   const queryClient = useQueryClient();
+  const { user, companyId, token } = useAuthStore();
   const [activeTab, setActiveTab] = useState("stats");
+  const [copiedField, setCopiedField] = useState("");
   const [newAgent, setNewAgent] = useState({
     name: "",
     email: "",
@@ -119,6 +143,27 @@ export default function AdminPanel() {
     { id: "faqs", label: "❓ FAQs" },
   ];
 
+  const currentCompanyId =
+    extractCompanyId(user?.companyId) ||
+    extractCompanyId(companyId) ||
+    getCompanyIdFromToken(token);
+  const frontendBase =
+    typeof window !== "undefined" ? window.location.origin : "";
+  const customerChatLink = currentCompanyId
+    ? `${frontendBase}/chat/${currentCompanyId}`
+    : "";
+
+  const copyToClipboard = async (label, value) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(label);
+      setTimeout(() => setCopiedField(""), 1500);
+    } catch {
+      setCopiedField("");
+    }
+  };
+
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
@@ -126,6 +171,60 @@ export default function AdminPanel() {
         <p className="text-slate-500 text-sm mt-1">
           Manage team access, monitor stats, and maintain FAQs.
         </p>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 mb-6">
+        <h2 className="text-base sm:text-lg font-semibold text-slate-900">
+          Company Chat Access
+        </h2>
+        <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          Share this with customers so they can start support chat.
+        </p>
+        {!currentCompanyId ? (
+          <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            Company ID is not available in current session. Please log out and
+            log in again.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            <div className="rounded-xl border border-slate-200 p-3">
+              <p className="text-xs uppercase tracking-wide text-slate-500 mb-1">
+                Company ID
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                <code className="block text-xs sm:text-sm text-slate-800 break-all">
+                  {currentCompanyId}
+                </code>
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyToClipboard("companyId", currentCompanyId)
+                  }
+                  className="sm:ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  {copiedField === "companyId" ? "Copied" : "Copy ID"}
+                </button>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 p-3">
+              <p className="text-xs uppercase tracking-wide text-slate-500 mb-1">
+                Customer Support Link
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                <code className="block text-xs sm:text-sm text-slate-800 break-all">
+                  {customerChatLink}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard("chatLink", customerChatLink)}
+                  className="sm:ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  {copiedField === "chatLink" ? "Copied" : "Copy Link"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -138,8 +237,7 @@ export default function AdminPanel() {
               activeTab === tab.id
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-500 hover:text-slate-700"
-            }`}
-          >
+            }`}>
             {tab.label}
           </button>
         ))}
@@ -155,14 +253,12 @@ export default function AdminPanel() {
               {statCards.map((s) => (
                 <div
                   key={s.label}
-                  className={`${s.bg} rounded-2xl p-5 border border-transparent`}
-                >
+                  className={`${s.bg} rounded-2xl p-5 border border-transparent`}>
                   <p className={`text-3xl font-bold ${s.text}`}>
                     {s.value ?? "—"}
                   </p>
                   <p
-                    className={`text-sm font-medium mt-1 ${s.text} opacity-80`}
-                  >
+                    className={`text-sm font-medium mt-1 ${s.text} opacity-80`}>
                     {s.label}
                   </p>
                 </div>
@@ -178,8 +274,7 @@ export default function AdminPanel() {
                   {stats.ticketsByCategory.map((cat) => (
                     <div
                       key={cat._id}
-                      className="flex items-center gap-3"
-                    >
+                      className="flex items-center gap-3">
                       <span className="text-sm text-slate-600 w-24 shrink-0">
                         {cat._id || "Unknown"}
                       </span>
@@ -245,8 +340,7 @@ export default function AdminPanel() {
                   !newAgent.password
                 }
                 className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed
-                           text-white font-semibold py-2.5 rounded-xl text-sm transition"
-              >
+                           text-white font-semibold py-2.5 rounded-xl text-sm transition">
                 {addAgentMutation.isPending ? "Adding..." : "Add Agent"}
               </button>
             </div>
@@ -269,8 +363,7 @@ export default function AdminPanel() {
                   users.map((u) => (
                     <div
                       key={u._id}
-                      className="flex items-center gap-3 py-2 border-b border-slate-50 last:border-0"
-                    >
+                      className="flex items-center gap-3 py-2 border-b border-slate-50 last:border-0">
                       <div className="w-9 h-9 bg-slate-100 rounded-full flex items-center justify-center text-slate-600 text-sm font-bold shrink-0">
                         {u.name.charAt(0).toUpperCase()}
                       </div>
@@ -293,8 +386,7 @@ export default function AdminPanel() {
                           u.isActive
                             ? "bg-green-50 text-green-700 hover:bg-red-50 hover:text-red-700"
                             : "bg-red-50 text-red-700 hover:bg-green-50 hover:text-green-700"
-                        }`}
-                      >
+                        }`}>
                         {u.isActive ? "✓ Active" : "✗ Inactive"}
                       </button>
                     </div>
@@ -312,8 +404,7 @@ export default function AdminPanel() {
           {/* Add FAQ */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-2">
-              FAQ Add Karo
-              Add FAQ
+              FAQ Add Karo Add FAQ
             </h2>
             <p className="text-slate-500 text-xs mb-4">
               These FAQs are used by AI to answer common customer questions.
@@ -348,8 +439,7 @@ export default function AdminPanel() {
                   addFaqMutation.isPending || !newFaq.question || !newFaq.answer
                 }
                 className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed
-                           text-white font-semibold py-2.5 rounded-xl text-sm transition"
-              >
+                           text-white font-semibold py-2.5 rounded-xl text-sm transition">
                 {addFaqMutation.isPending ? "Adding..." : "Add FAQ"}
               </button>
             </div>
@@ -372,8 +462,7 @@ export default function AdminPanel() {
                   faqs.map((faq, index) => (
                     <div
                       key={index}
-                      className="border border-slate-100 rounded-xl p-3"
-                    >
+                      className="border border-slate-100 rounded-xl p-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="1">
                           <p className="text-sm font-semibold text-slate-800">
@@ -385,8 +474,7 @@ export default function AdminPanel() {
                         </div>
                         <button
                           onClick={() => deleteFaqMutation.mutate(index)}
-                          className="text-red-400 hover:text-red-600 text-xs shrink-0 mt-0.5"
-                        >
+                          className="text-red-400 hover:text-red-600 text-xs shrink-0 mt-0.5">
                           Delete
                         </button>
                       </div>

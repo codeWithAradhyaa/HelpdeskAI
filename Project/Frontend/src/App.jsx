@@ -33,8 +33,7 @@ export default function App() {
             <PrivateRoute>
               <Dashboard />
             </PrivateRoute>
-          }
-        >
+          }>
           <Route
             index
             element={
