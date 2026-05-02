@@ -28,7 +28,7 @@ export default function Login() {
       const message =
         err.response?.data?.message ||
         (err.request
-          ? "Server se connection nahi ho pa raha. Backend chal raha hai kya?"
+          ? "Connection to the server failed."
           : "Login failed. Please try again.");
       setError(message);
     } finally {

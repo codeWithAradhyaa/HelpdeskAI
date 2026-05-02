@@ -35,7 +35,7 @@ export default function Signup() {
       const message =
         err.response?.data?.message ||
         (err.request
-          ? "Server se connection nahi ho pa raha. Backend chal raha hai kya?"
+          ? "Connection to the server failed."
           : "Signup failed. Please try again.");
       setError(message);
     } finally {
